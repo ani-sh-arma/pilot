@@ -10,7 +10,7 @@ export default function Home() {
       <section className="container mx-auto flex flex-col items-center px-4 py-20 text-center md:py-32">
         <div className="relative">
           <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-blue-600/20 to-indigo-600/20 opacity-70 blur-3xl"></div>
-          <h1 className="relative mb-6 text-4xl font-bold leading-tight md:text-6xl">
+          <h1 className="relative mb-6 text-4xl leading-tight font-bold md:text-6xl">
             Your files,{" "}
             <span className="bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent">
               everywhere
@@ -24,7 +24,7 @@ export default function Home() {
         <div className="group relative">
           <div className="absolute -inset-0.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 opacity-60 blur transition duration-1000 group-hover:opacity-100"></div>
           <form action={getStartedAction}>
-            <button className="relative flex items-center rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-4 text-lg font-medium text-white transition-all duration-300 hover:from-blue-500 hover:to-indigo-500 hover:shadow-[0_0_25px_rgba(79,70,229,0.5)] group-hover:shadow-[0_0_25px_rgba(79,70,229,0.8)]">
+            <button className="relative flex items-center rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-4 text-lg font-medium text-white transition-all duration-300 group-hover:shadow-[0_0_25px_rgba(79,70,229,0.8)] hover:from-blue-500 hover:to-indigo-500 hover:shadow-[0_0_25px_rgba(79,70,229,0.5)]">
               Get Started
               <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
             </button>
@@ -104,8 +104,8 @@ export default function Home() {
       {/* CTA Section */}
       <section className="container mx-auto px-4 py-20">
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-800 to-gray-900 p-10 md:p-16">
-          <div className="absolute left-0 right-0 top-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
-          <div className="absolute -right-24 -top-24 h-48 w-48 rounded-full bg-blue-500 opacity-20 blur-3xl"></div>
+          <div className="absolute top-0 right-0 left-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
+          <div className="absolute -top-24 -right-24 h-48 w-48 rounded-full bg-blue-500 opacity-20 blur-3xl"></div>
           <div className="absolute -bottom-24 -left-24 h-48 w-48 rounded-full bg-indigo-500 opacity-20 blur-3xl"></div>
 
           <div className="relative z-10 flex flex-col items-center justify-between gap-8 md:flex-row">

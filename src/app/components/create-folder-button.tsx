@@ -42,7 +42,7 @@ export function CreateFolderButton(props: {
       <div className="flex flex-col items-center justify-center">
         <button
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          className="inline-flex items-center rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
         >
           <Plus className="mr-2 h-5 w-5" />
           Create
@@ -59,7 +59,7 @@ export function CreateFolderButton(props: {
           <div className="relative z-50 w-96 rounded-lg bg-neutral-900 p-6 shadow-lg">
             <button
               onClick={() => setIsModalOpen(false)}
-              className="absolute right-4 top-4 text-gray-500 hover:text-gray-700"
+              className="absolute top-4 right-4 text-gray-500 hover:text-gray-700"
             >
               <X className="h-5 w-5" />
             </button>

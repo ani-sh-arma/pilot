@@ -83,7 +83,7 @@ export function FileList({ file, parent }: FileListProps) {
       try {
         setIsDeleting(true);
         setConfirmDeletion(false);
-        await deleteFileAction(file.id, file.fileKey ?? "");
+        await deleteFileAction(file.id);
         navigate.refresh();
         return "File deleted successfully";
       } catch (error) {
@@ -138,10 +138,7 @@ export function FileList({ file, parent }: FileListProps) {
     const downloadAsPdfPromise = (async () => {
       try {
         setIsDeleting(true);
-        const base64Pdf = await convertToPdfAction(
-          file.url ?? "",
-          fileType === "pdf" || fileType === "PDF" ? "pdf" : (file.type ?? ""),
-        );
+        const base64Pdf = await convertToPdfAction(file.id);
 
         if (base64Pdf.startsWith("https://")) {
           await handleDownload();
@@ -232,7 +229,7 @@ export function FileList({ file, parent }: FileListProps) {
             href={file.url ?? ""}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-md break-all font-medium text-gray-100 hover:text-blue-400"
+            className="text-base font-medium break-all text-gray-100 hover:text-blue-400"
           >
             {file.name}
           </a>
@@ -246,7 +243,7 @@ export function FileList({ file, parent }: FileListProps) {
             <MoreVertical className="h-5 w-5" />
           </button>
           {showMenu && (
-            <div className="absolute right-0 top-10 z-50 w-48 rounded-md bg-gray-700 py-1 shadow-lg">
+            <div className="absolute top-10 right-0 z-50 w-48 rounded-md bg-gray-700 py-1 shadow-lg">
               {isDeleting ? (
                 <div className="flex items-center justify-center px-4 py-4 text-sm text-gray-200">
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

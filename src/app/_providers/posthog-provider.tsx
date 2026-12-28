@@ -32,6 +32,7 @@ function PostHogPageView() {
 
   const userInfo = useUser();
   useEffect(() => {
+    if (!userInfo.isLoaded) return;
     if (userInfo.user?.id) {
       posthog.identify(userInfo.user.id, {
         email: userInfo.user.emailAddresses[0]?.emailAddress,
@@ -39,19 +40,15 @@ function PostHogPageView() {
     } else {
       posthog.reset();
     }
-  }, [posthog, userInfo.user]);
+  }, [posthog, userInfo.isLoaded, userInfo.user]);
 
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Track pageviews
+  // Track pageviews without query parameters to avoid leaking sensitive tokens.
   useEffect(() => {
     if (pathname && posthog) {
-      let url = window.origin + pathname;
-      if (searchParams.toString()) {
-        url = url + "?" + searchParams.toString();
-      }
-
+      const url = window.origin + pathname;
       posthog.capture("$pageview", { $current_url: url });
     }
   }, [pathname, searchParams, posthog]);

@@ -8,12 +8,19 @@ export default async function Pilot(props: {
   params: Promise<{ folderId: string }>;
 }) {
   const params = await props.params;
-  const safeFolderId = parseInt(params.folderId);
-  if (isNaN(safeFolderId)) {
+  if (!/^\d+$/.test(params.folderId)) {
     return (
-      <center>
-        <h1> {"Invalid folder id"} </h1>
-      </center>
+      <div className="flex min-h-screen items-center justify-center">
+        <h1>Invalid folder id</h1>
+      </div>
+    );
+  }
+  const safeFolderId = Number(params.folderId);
+  if (!Number.isSafeInteger(safeFolderId)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <h1>Invalid folder id</h1>
+      </div>
     );
   }
 
@@ -30,10 +37,7 @@ export default async function Pilot(props: {
   try {
     const filesPromise = Queries.getFiles(BigInt(safeFolderId));
     const foldersPromise = Queries.getFolders(BigInt(safeFolderId));
-    const parentPromise = Queries.getAllParentsForFolder(
-      BigInt(safeFolderId),
-      folder[0],
-    );
+    const parentPromise = Queries.getAllParentsForFolder(BigInt(safeFolderId));
     const [folders, files, parents] = await Promise.all([
       foldersPromise,
       filesPromise,

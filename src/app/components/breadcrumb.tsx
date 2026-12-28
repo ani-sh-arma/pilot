@@ -18,8 +18,9 @@ export function Breadcrumb({ items, onNavigate }: BreadcrumbProps) {
             )}
             {onNavigate ? (
               <button
+                type="button"
                 className="inline-flex items-center text-sm font-medium text-gray-300 hover:text-blue-400"
-                onClick={onNavigate(item.id) ?? undefined}
+                onClick={() => onNavigate(item.id)}
               >
                 {item.name}
               </button>

@@ -1,53 +1,34 @@
-import {
-  text,
-  bigint,
-  index,
-  singlestoreTableCreator,
-  timestamp,
-} from "drizzle-orm/singlestore-core";
+/**
+ * Document shapes returned by the data layer.
+ *
+ * These mirror the columns the app used to read from the SQL database. Ids are
+ * exposed as `bigint` and timestamps as `Date` so that the rest of the app does
+ * not have to care which datastore is behind it.
+ */
+export type DB_File = {
+  id: bigint;
+  ownerId: string;
+  name: string | null;
+  type: string | null;
+  parentId: bigint;
+  url: string | null;
+  fileKey: string | null;
+  size: string | null;
+  createdAt: Date;
+};
 
-export const createTable = singlestoreTableCreator((name) => `pilot_${name}`);
+export type DB_Folder = {
+  id: bigint;
+  ownerId: string;
+  name: string;
+  parentId: bigint | null;
+  createdAt: Date;
+};
 
-export const file_table = createTable(
-  "files_table",
-  {
-    id: bigint("id", { mode: "bigint", unsigned: true })
-      .primaryKey()
-      .autoincrement(),
-    ownerId: text("owner_id").notNull(),
-    name: text("name"),
-    type: text("type"),
-    parentId: bigint("parent_id", { mode: "bigint", unsigned: true }).notNull(),
-    url: text("url"),
-    fileKey: text("file_key").default(""),
-    size: text("size"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (t) => {
-    return [
-      index("parent_index").on(t.parentId),
-      index("owner_id_index").on(t.ownerId),
-    ];
-  },
-);
-export type DB_File = typeof file_table.$inferSelect;
-
-export const folder_table = createTable(
-  "folders_table",
-  {
-    id: bigint("id", { mode: "bigint", unsigned: true })
-      .primaryKey()
-      .autoincrement(),
-    ownerId: text("owner_id").notNull(),
-    name: text("name").notNull(),
-    parentId: bigint("parent_id", { mode: "bigint", unsigned: true }),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (t) => {
-    return [
-      index("parent_index").on(t.parentId),
-      index("owner_id_index").on(t.ownerId),
-    ];
-  },
-);
-export type DB_Folder = typeof folder_table.$inferSelect;
+/**
+ * Compatibility aliases kept so existing `typeof file_table.$inferSelect`
+ * references continue to work now that the Drizzle schema has been removed.
+ * Prefer `DB_File` / `DB_Folder` in new code.
+ */
+export const file_table = {} as { $inferSelect: DB_File };
+export const folder_table = {} as { $inferSelect: DB_Folder };

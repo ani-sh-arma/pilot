@@ -141,8 +141,8 @@ export function FolderList({ folder, parent }: FolderListProps) {
         <ConfirmationModal
           onClose={() => setConfirmDeletion(false)}
           onConfirm={handleFolderDelete}
-          title={`Delete "${folder.name}" `}
-          subtitle={`All the files and folders inside ${folder.name} folder will be deleted as well. \n Are you sure you want to delete "${folder.name}" and all the files and folders inside it? `}
+          title={`Delete "${folder.name}"`}
+          subtitle={`All files and folders inside "${folder.name}" will be permanently deleted. Are you sure you want to continue?`}
         />
       )}
 
@@ -150,16 +150,17 @@ export function FolderList({ folder, parent }: FolderListProps) {
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div
             className="fixed inset-0 bg-black opacity-50"
-            onClick={() => setIsModalOpen(false)}
+            onClick={() => setIsRenameModalOpen(false)}
           ></div>
           <div className="relative z-50 w-96 rounded-lg bg-neutral-900 p-6 shadow-lg">
             <button
+              type="button"
               onClick={() => setIsRenameModalOpen(false)}
-              className="absolute right-4 top-4 text-gray-500 hover:text-gray-700"
+              className="absolute top-4 right-4 text-gray-500 hover:text-gray-300"
             >
               <X className="h-5 w-5" />
             </button>
-            <h2 className="mb-4 text-lg font-semibold">Create New Folder</h2>
+            <h2 className="mb-4 text-lg font-semibold">Rename Folder</h2>
             <input
               type="text"
               value={folderName}
@@ -177,10 +178,11 @@ export function FolderList({ folder, parent }: FolderListProps) {
               <CustomLoader />
             ) : (
               <button
+                type="button"
                 onClick={handleRenameFolder}
                 className="w-full rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
               >
-                {"Create Folder"}
+                Rename
               </button>
             )}
           </div>
@@ -220,7 +222,7 @@ export function FolderList({ folder, parent }: FolderListProps) {
             <MoreVertical className="h-5 w-5" />
           </button>
           {showMenu && (
-            <div className="absolute right-0 top-10 z-50 w-48 rounded-md bg-gray-700 py-1 shadow-lg">
+            <div className="absolute top-10 right-0 z-50 w-48 rounded-md bg-gray-700 py-1 shadow-lg">
               {isDeleting ? (
                 <div className="flex items-center justify-center px-4 py-4 text-sm text-gray-200">
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

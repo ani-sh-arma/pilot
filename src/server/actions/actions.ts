@@ -17,9 +17,9 @@ export async function getStartedAction() {
 export async function createHomeVault() {
   const user = await auth();
   if (!user.userId) {
-    return redirect("/signin");
+    return redirect("/sign-in");
   }
 
-  const rootFolder = await Mutations.onBoardUser(user.userId);
+  const rootFolder = await Mutations.onBoardUser();
   return redirect(`/f/${rootFolder}`);
 }

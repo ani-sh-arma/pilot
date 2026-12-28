@@ -27,20 +27,24 @@ export function ConfirmationModal({
           </button>
         </div>
 
-        <p className="text-md mb-4 px-4 text-gray-200">{subtitle}</p>
+        <p className="mb-4 px-4 text-sm whitespace-pre-line text-gray-300">
+          {subtitle}
+        </p>
         <div className="bottom-0 w-full p-4">
-          <div className="float-right mb-4 mr-1">
+          <div className="float-right mr-1 mb-4">
             <button
+              type="button"
               onClick={() => void onClose()}
-              className="mr-2 rounded-md bg-gray-600 px-4 py-2 text-white hover:bg-black"
+              className="mr-2 rounded-md bg-neutral-700 px-4 py-2 text-white hover:bg-neutral-600"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={() => void onConfirm()}
-              className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-red-700"
+              className="rounded-md bg-red-600 px-4 py-2 text-white hover:bg-red-700"
             >
-              Confirm
+              Delete
             </button>
           </div>
         </div>

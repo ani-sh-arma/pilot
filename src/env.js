@@ -7,18 +7,25 @@ export const env = createEnv({
    * isn't built with invalid env vars.
    */
   server: {
-    DATABASE_URL: z.string().url(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
 
-    SINGLESTORE_PASS: z.string(),
-    SINGLESTORE_USER: z.string(),
-    SINGLESTORE_HOST: z.string(),
-    SINGLESTORE_PORT: z.string(),
-    SINGLESTORE_DB_NAME: z.string(),
+    // Convex deployment URL, e.g. "https://your-project-123.convex.cloud".
+    // Optional so builds/CI can run without it; the data layer throws a clear
+    // error if it is missing at runtime.
+    CONVEX_URL: z.string().url().optional(),
+
+    // Shared secret authenticating server-to-server calls (Clerk webhooks,
+    // UploadThing callbacks) to Convex. Must match CONVEX_SERVER_SECRET in
+    // the Convex deployment environment (min 16 chars).
+    CONVEX_SERVER_SECRET: z.string().min(16).optional(),
 
     CLERK_WEBHOOK_SECRET: z.string(),
+
+    // Optional custom public hostname for Cloudflare R2 (used for SSRF host
+    // allowlisting once R2 storage is connected).
+    R2_PUBLIC_HOST: z.string().optional(),
   },
 
   /**
@@ -27,7 +34,9 @@ export const env = createEnv({
    * `NEXT_PUBLIC_`.
    */
   client: {
-    // NEXT_PUBLIC_CLIENTVAR: z.string(),
+    // Fallback used when CONVEX_URL is not set (e.g. when using `npx convex dev`
+    // which writes NEXT_PUBLIC_CONVEX_URL to .env.local).
+    NEXT_PUBLIC_CONVEX_URL: z.string().url().optional(),
     NEXT_PUBLIC_POSTHOG_KEY: z.string(),
     NEXT_PUBLIC_POSTHOG_HOST: z.string(),
   },
@@ -37,17 +46,14 @@ export const env = createEnv({
    * middlewares) or client-side so we need to destruct manually.
    */
   runtimeEnv: {
-    DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
-    SINGLESTORE_PASS: process.env.SINGLESTORE_PASS,
-    SINGLESTORE_USER: process.env.SINGLESTORE_USER,
-    SINGLESTORE_HOST: process.env.SINGLESTORE_HOST,
-    SINGLESTORE_PORT: process.env.SINGLESTORE_PORT,
-    SINGLESTORE_DB_NAME: process.env.SINGLESTORE_DB_NAME,
+    CONVEX_URL: process.env.CONVEX_URL,
+    CONVEX_SERVER_SECRET: process.env.CONVEX_SERVER_SECRET,
+    NEXT_PUBLIC_CONVEX_URL: process.env.NEXT_PUBLIC_CONVEX_URL,
     NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
     NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
     CLERK_WEBHOOK_SECRET: process.env.CLERK_WEBHOOK_SECRET,
-    // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
+    R2_PUBLIC_HOST: process.env.R2_PUBLIC_HOST,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

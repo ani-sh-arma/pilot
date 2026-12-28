@@ -19,7 +19,6 @@ export default function PilotContents(props: {
   parents: (typeof folder_table.$inferSelect)[];
   folder: typeof folder_table.$inferSelect;
 }) {
-  const [error, setError] = useState("");
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const navigate = useRouter();
@@ -66,7 +65,7 @@ export default function PilotContents(props: {
 
             {/* Mobile dropdown menu */}
             {showMobileMenu && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-48 rounded-md bg-gray-800 py-2 shadow-lg">
+              <div className="absolute top-full right-0 z-50 mt-2 w-48 rounded-md bg-gray-800 py-2 shadow-lg">
                 <div className="px-4 py-2">
                   <UploadButton
                     endpoint={"pilotUploader"}
@@ -104,12 +103,9 @@ export default function PilotContents(props: {
                 endpoint={"pilotUploader"}
                 onClientUploadComplete={() => {
                   navigate.refresh();
+                  toast.success("Files uploaded successfully");
                 }}
-                onUploadError={(error) => {
-                  setError(
-                    error instanceof Error ? error.message : "Upload failed",
-                  );
-                }}
+                onUploadError={handleUploadError}
                 input={{ folderId: Number(props.folder.id) }}
               />
               <CreateFolderButton
@@ -122,8 +118,6 @@ export default function PilotContents(props: {
             {!isSignedIn ? <SignInButton /> : <UserButton />}
           </div>
         </div>
-
-        {error !== "" && <div className="text-red-500">{error}</div>}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {props.folders.length === 0 && props.files.length === 0 && (

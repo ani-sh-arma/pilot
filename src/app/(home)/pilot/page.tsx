@@ -7,9 +7,9 @@ import { createHomeVault } from "~/server/actions/actions";
 export default async function OnBoarding() {
   const user = await auth();
   if (!user.userId) {
-    return redirect("/signin");
+    return redirect("/sign-in");
   }
-  const root = await Queries.getRootFolderForUser(user.userId);
+  const root = await Queries.getRootFolderForUser();
 
   if (!root) {
     return (
