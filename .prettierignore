@@ -1,0 +1,7 @@
+.next
+node_modules
+convex/_generated
+coverage
+dist
+build
+pnpm-lock.yaml

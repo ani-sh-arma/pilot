@@ -1,240 +1,213 @@
 import "server-only";
-import { db } from "~/server/db";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { FileCategory } from "~/lib/file-types";
 import {
-  file_table as fileSchema,
-  folder_table as folderSchema,
-} from "~/server/db/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+  getAuthenticatedConvexClient,
+  getConvexServerSecret,
+  getServerConvexClient,
+} from "~/server/db";
+import type { DriveFile, DriveFolder } from "~/server/db/schema";
 
+/**
+ * Server-side data access facade backed by Convex native documents and IDs.
+ *
+ * User-facing calls authenticate per-request via Clerk JWT (`template: "convex"`).
+ * Webhook and upload-callback calls run outside user sessions and authenticate
+ * via `CONVEX_SERVER_SECRET`.
+ */
 export const Queries = {
-  getAllParentsForFolder: async function (
-    folderId: bigint,
-    prefetched?: typeof folderSchema.$inferSelect,
-  ) {
-    // We build the ancestry list by repeatedly prepending (unshift) each
-    // ancestor so the final array is ordered [root, ..., currentFolder].
-    const parents: (typeof folderSchema.$inferSelect)[] = [];
-    let currentId: bigint | null = folderId;
-
-    if (prefetched && prefetched.id === folderId) {
-      // Use the already-fetched folder to avoid a redundant DB round-trip.
-      parents.unshift(prefetched);
-      currentId = prefetched.parentId;
-    }
-
-    while (currentId !== null) {
-      const folder = await db
-        .select()
-        .from(folderSchema)
-        .where(eq(folderSchema.id, currentId));
-
-      if (!folder[0]) {
-        throw new Error("Invalid folder id");
-      }
-      parents.unshift(folder[0]);
-      currentId = folder[0]?.parentId;
-    }
-
-    return parents;
+  getRootFolder: async function (): Promise<DriveFolder | null> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.folders.getRootFolder, {});
   },
 
-  getFiles: function (folderId: bigint) {
-    return db
-      .select()
-      .from(fileSchema)
-      .where(eq(fileSchema.parentId, BigInt(folderId)))
-      .orderBy(fileSchema.createdAt);
+  getFolder: async function (
+    folderId: Id<"folders">,
+  ): Promise<DriveFolder | null> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.folders.getFolder, { folderId });
   },
 
-  getFolders: function (folderId: bigint) {
-    return db
-      .select()
-      .from(folderSchema)
-      .where(eq(folderSchema.parentId, BigInt(folderId)))
-      .orderBy(folderSchema.createdAt);
+  getFolderContents: async function (folderId: Id<"folders">): Promise<{
+    folder: DriveFolder;
+    parents: DriveFolder[];
+    folders: DriveFolder[];
+    files: DriveFile[];
+  } | null> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.folders.getFolderContents, { folderId });
   },
-  getFolderById: function (folderId: bigint) {
-    return db
-      .select()
-      .from(folderSchema)
-      .where(eq(folderSchema.id, folderId));
+
+  getChildFolders: async function (
+    parentId: Id<"folders">,
+  ): Promise<DriveFolder[]> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.folders.getChildFolders, { parentId });
   },
-  getRootFolderForUser: async function (userId: string) {
-    const folder = await db
-      .select()
-      .from(folderSchema)
-      .where(
-        and(eq(folderSchema.ownerId, userId), isNull(folderSchema.parentId)),
-      );
-    return folder[0];
+
+  getFile: async function (fileId: Id<"files">): Promise<DriveFile | null> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.files.getFile, { fileId });
+  },
+
+  getRecentFiles: async function (): Promise<DriveFile[]> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.files.getRecentFiles, {});
+  },
+
+  getStarredItems: async function (): Promise<{
+    folders: DriveFolder[];
+    files: DriveFile[];
+  }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.files.getStarredItems, {});
+  },
+
+  getTrashedItems: async function (): Promise<{
+    folders: DriveFolder[];
+    files: DriveFile[];
+    totalFolderCount: number;
+    totalFileCount: number;
+  }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.files.getTrashedItems, {});
+  },
+
+  getStorageUsage: async function () {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.files.getStorageUsage, {});
+  },
+
+  searchDrive: async function (query: string): Promise<{
+    folders: DriveFolder[];
+    files: DriveFile[];
+  }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.query(api.files.searchDrive, { query });
+  },
+
+  resolveShareToken: async function (token: string) {
+    const convex = getServerConvexClient();
+    return await convex.query(api.shares.resolveShareToken, { token });
+  },
+
+  /** Webhook-only: fetches all files owned by a deleted Clerk user. */
+  getFilesByOwnerForWebhook: async function (
+    ownerId: string,
+  ): Promise<DriveFile[]> {
+    const convex = getServerConvexClient();
+    return await convex.query(api.files.getFilesByOwnerForWebhook, {
+      ownerId,
+      serverSecret: getConvexServerSecret(),
+    });
   },
 };
 
 export const Mutations = {
-  createFile: async function (input: {
-    file: {
-      name: string;
-      type: string;
-      ownerId: string;
-      parentId: bigint;
-      url: string;
-      fileKey: string;
-      size: string;
-    };
-  }) {
-    return await db.insert(fileSchema).values(input.file);
+  ensureHomeVault: async function (): Promise<Id<"folders">> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.mutation(api.folders.ensureHomeVault, {});
   },
-  deleteFile: async function (input: {
-    file: {
-      fileId: bigint;
-      ownerId: string;
-    };
-  }) {
-    return await db
-      .delete(fileSchema)
-      .where(
-        and(
-          eq(fileSchema.id, input.file.fileId),
-          eq(fileSchema.ownerId, input.file.ownerId),
-        ),
-      );
-  },
+
   createFolder: async function (input: {
-    folder: {
-      name: string;
-      ownerId: string;
-      parentId: bigint | null;
-    };
-  }) {
-    return await db.insert(folderSchema).values(input.folder);
+    name: string;
+    parentId: Id<"folders">;
+  }): Promise<Id<"folders">> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.mutation(api.folders.createFolder, input);
   },
+
   renameFolder: async function (input: {
-    folder: {
-      name: string;
-      folderId: bigint;
-    };
-  }) {
-    const ans = await db
-      .update(folderSchema)
-      .set({ name: input.folder.name })
-      .where(eq(folderSchema.id, input.folder.folderId));
-    return ans;
+    folderId: Id<"folders">;
+    name: string;
+  }): Promise<void> {
+    const convex = await getAuthenticatedConvexClient();
+    await convex.mutation(api.folders.renameFolder, input);
   },
-  deleteFolder: async function (input: {
-    folder: {
-      folderId: bigint;
-      ownerId: string;
-    };
-  }) {
-    // Get all subfolders recursively
-    const getAllSubFolders = async (folderId: bigint): Promise<bigint[]> => {
-      const subFolders = await db
-        .select({ id: folderSchema.id })
-        .from(folderSchema)
-        .where(eq(folderSchema.parentId, folderId));
 
-      const subFolderIds = subFolders.map((f) => f.id);
-      const childFolderIds = await Promise.all(
-        subFolderIds.map((id) => getAllSubFolders(id)),
-      );
-
-      return [folderId, ...childFolderIds.flat()];
-    };
-
-    const folderIds = await getAllSubFolders(input.folder.folderId);
-
-    // Delete all files in all folders
-    await db
-      .delete(fileSchema)
-      .where(
-        and(
-          eq(fileSchema.ownerId, input.folder.ownerId),
-          folderIds.length > 0
-            ? inArray(fileSchema.parentId, folderIds)
-            : undefined,
-        ),
-      );
-
-    // Delete all subfolders and the main folder
-    await db
-      .delete(folderSchema)
-      .where(
-        and(
-          eq(folderSchema.ownerId, input.folder.ownerId),
-          folderIds.length > 0
-            ? inArray(folderSchema.id, folderIds)
-            : undefined,
-        ),
-      );
+  moveFolder: async function (input: {
+    folderId: Id<"folders">;
+    newParentId: Id<"folders">;
+  }): Promise<void> {
+    const convex = await getAuthenticatedConvexClient();
+    await convex.mutation(api.folders.moveFolder, input);
   },
-  onBoardUser: async function (ownerId: string) {
-    const root = await Queries.getRootFolderForUser(ownerId);
-    if (root) {
-      return root.id;
-    }
 
-    const folder = await db
-      .insert(folderSchema)
-      .values({
-        name: "Home",
-        ownerId: ownerId,
-        parentId: null,
-      })
-      .$returningId();
-
-    const rootId = folder[0]!.id;
-
-    await db.insert(folderSchema).values([
-      {
-        name: "Documents",
-        ownerId: ownerId,
-        parentId: rootId,
-      },
-      {
-        name: "Pictures",
-        ownerId: ownerId,
-        parentId: rootId,
-      },
-    ]);
-
-    return rootId;
+  permanentlyDeleteFolder: async function (
+    folderId: Id<"folders">,
+  ): Promise<{ deletedStorageKeys: string[] }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.mutation(api.folders.permanentlyDeleteFolder, {
+      folderId,
+    });
   },
-  moveFolderTo: async function (input: {
-    folder: {
-      folderId: bigint;
-      ownerId: string;
-      newParentId: bigint;
-    };
-  }) {
-    return await db
-      .update(folderSchema)
-      .set({
-        parentId: input.folder.newParentId,
-      })
-      .where(
-        and(
-          eq(folderSchema.id, input.folder.folderId),
-          eq(folderSchema.ownerId, input.folder.ownerId),
-        ),
-      );
+
+  moveFile: async function (input: {
+    fileId: Id<"files">;
+    newParentId: Id<"folders">;
+  }): Promise<void> {
+    const convex = await getAuthenticatedConvexClient();
+    await convex.mutation(api.files.moveFile, input);
   },
-  moveFileTo: async function (input: {
-    file: {
-      fileId: bigint;
-      ownerId: string;
-      newParentId: bigint;
-    };
-  }) {
-    return await db
-      .update(fileSchema)
-      .set({
-        parentId: input.file.newParentId,
-      })
-      .where(
-        and(
-          eq(fileSchema.id, input.file.fileId),
-          eq(fileSchema.ownerId, input.file.ownerId),
-        ),
-      );
+
+  permanentlyDeleteFile: async function (
+    fileId: Id<"files">,
+  ): Promise<{ deletedStorageKeys: string[] }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.mutation(api.files.permanentlyDeleteFile, { fileId });
+  },
+
+  bulkPermanentlyDelete: async function (input: {
+    fileIds: Id<"files">[];
+    folderIds: Id<"folders">[];
+  }): Promise<{ deletedStorageKeys: string[] }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.mutation(api.files.bulkPermanentlyDelete, input);
+  },
+
+  emptyTrash: async function (): Promise<{ deletedStorageKeys: string[] }> {
+    const convex = await getAuthenticatedConvexClient();
+    return await convex.mutation(api.files.emptyTrash, {});
+  },
+
+  /** Upload callback only: runs without a Clerk user session cookie. */
+  createFileFromUpload: async function (input: {
+    ownerId: string;
+    name: string;
+    mimeType: string;
+    category: FileCategory;
+    parentId: Id<"folders">;
+    url: string;
+    storageKey: string;
+    sizeBytes: number;
+  }): Promise<Id<"files">> {
+    const convex = getServerConvexClient();
+    return await convex.mutation(api.files.createFileFromUpload, {
+      serverSecret: getConvexServerSecret(),
+      ...input,
+    });
+  },
+
+  /** Webhook-only: purges all file rows and share links for a deleted user. */
+  deleteFilesByOwnerForWebhook: async function (
+    ownerId: string,
+  ): Promise<void> {
+    const convex = getServerConvexClient();
+    await convex.mutation(api.files.deleteFilesByOwnerForWebhook, {
+      ownerId,
+      serverSecret: getConvexServerSecret(),
+    });
+  },
+
+  /** Webhook-only: purges all folder rows and share links for a deleted user. */
+  deleteFoldersByOwnerForWebhook: async function (
+    ownerId: string,
+  ): Promise<void> {
+    const convex = getServerConvexClient();
+    await convex.mutation(api.folders.deleteFoldersByOwnerForWebhook, {
+      ownerId,
+      serverSecret: getConvexServerSecret(),
+    });
   },
 };
