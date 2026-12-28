@@ -29,6 +29,9 @@ import { useQuery } from "convex/react";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { isConvexConfigured } from "~/app/_providers/convex-provider";
+import { ConvexSetupNotice } from "~/components/backend-diagnostic-card";
+import { DriveErrorBoundary } from "~/components/drive/drive-error-boundary";
 import { ThemeToggle } from "~/components/theme-toggle";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -432,6 +435,38 @@ function StatusCard({
 }
 
 export function ShareViewer({ token }: { token: string }) {
+  if (!isConvexConfigured) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background">
+        <header className="sticky top-0 z-30 border-b border-border bg-card/85 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
+            <Link
+              href="/"
+              className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground transition-opacity hover:opacity-80"
+            >
+              <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <Cloud className="size-4" />
+              </div>
+              <span>Pilot</span>
+            </Link>
+            <ThemeToggle />
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <ConvexSetupNotice />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <DriveErrorBoundary resetKey={token}>
+      <ShareViewerContent token={token} />
+    </DriveErrorBoundary>
+  );
+}
+
+function ShareViewerContent({ token }: { token: string }) {
   const result = useQuery(api.shares.resolveShareToken, { token });
   const [selectedFileId, setSelectedFileId] =
     React.useState<Id<"files"> | null>(null);

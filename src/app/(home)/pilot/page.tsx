@@ -1,10 +1,14 @@
 import { auth } from "@clerk/nextjs/server";
-import { Cloud, FolderPlus } from "lucide-react";
+import { Cloud } from "lucide-react";
 import { redirect } from "next/navigation";
 
-import { Button } from "~/components/ui/button";
-import { createHomeVault } from "~/server/actions/actions";
+import { BackendDiagnosticCard } from "~/components/backend-diagnostic-card";
+import {
+  classifyBackendError,
+  type BackendDiagnostic,
+} from "~/lib/utils/backend-diagnostics";
 import { Queries } from "~/server/db/queries";
+import { CreateVaultForm } from "./create-vault-form";
 
 export default async function OnboardingPage() {
   const user = await auth();
@@ -12,7 +16,23 @@ export default async function OnboardingPage() {
     return redirect("/sign-in");
   }
 
-  const root = await Queries.getRootFolder();
+  let root: Awaited<ReturnType<typeof Queries.getRootFolder>> = null;
+  let diagnostic: BackendDiagnostic | null = null;
+
+  try {
+    root = await Queries.getRootFolder();
+  } catch (error) {
+    console.error("[pilot] Failed to load root folder:", error);
+    diagnostic = classifyBackendError(error);
+  }
+
+  if (diagnostic) {
+    return (
+      <div className="flex min-h-[calc(100dvh-7.5rem)] flex-col items-center justify-center px-4 py-12">
+        <BackendDiagnosticCard issue={diagnostic} />
+      </div>
+    );
+  }
 
   if (!root) {
     return (
@@ -28,16 +48,12 @@ export default async function OnboardingPage() {
             Set up your personal root folder along with Documents and Pictures
             so you can start uploading files and writing notes.
           </p>
-          <form action={createHomeVault} className="mt-6 w-full">
-            <Button type="submit" size="lg" className="w-full">
-              <FolderPlus className="size-4" />
-              Create Home Vault
-            </Button>
-          </form>
+          <CreateVaultForm />
         </div>
       </div>
     );
   }
 
+  // Always call redirect() strictly outside try/catch so NEXT_REDIRECT is never swallowed.
   return redirect(`/f/${root._id}`);
 }
