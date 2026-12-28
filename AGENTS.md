@@ -34,17 +34,18 @@ Run `pnpm format:write` to auto-format before committing. Only run `pnpm build` 
 
 | Path | Ownership |
 |---|---|
-| `convex/schema.ts`, `convex/files.ts`, `convex/folders.ts`, `convex/util.ts`, `convex/auth.config.ts` | Convex data model, auth guards, queries & mutations |
+| `convex/schema.ts`, `convex/files.ts`, `convex/folders.ts`, `convex/shares.ts`, `convex/crons.ts`, `convex/util.ts`, `convex/auth.config.ts` | Convex data model (native `Id`), auth guards, search/star/trash/share/inline-doc queries & mutations, 30-day trash purge cron |
 | `convex/_generated/*` | Committed Convex codegen stubs (do not edit manually unless adding a new Convex module; `npx convex dev` regenerates them) |
-| `src/server/db/` | Server-side Convex HTTP client helpers & typed query/mutation facade (transitional until Phase 1 moves reads/writes to `ConvexProviderWithClerk`) |
-| `src/server/actions/` | Next.js Server Actions (auth-verified mutations & PDF conversion) |
+| `src/server/` | Server-side Convex HTTP helpers (`db/`), UploadThing storage wrapper (`storage.ts`), and Server Actions (`actions/`) for permanent blob cleanup & PDF export |
 | `src/app/api/uploadthing/` | UploadThing file router (`pilotUploader`) |
 | `src/app/api/webhooks/clerk/` | Svix-verified Clerk webhook (`user.deleted` cleanup) |
 | `src/app/(home)/` | Marketing landing, onboarding (`/pilot`), and `/sign-in` |
-| `src/app/f/[folderId]/` | Drive workspace view |
-| `src/app/components/` | Legacy drive components (migrating to `src/components/ui/` + feature modules in Phase 2) |
-| `src/styles/globals.css` | Tailwind CSS v4 entry (`@import "tailwindcss"`, `@theme inline` tokens, dark/light CSS variables) |
-| `src/lib/` | Shared pure utilities & unit tests (`file-types.ts`, `utils.ts`, `utils/error-handling.ts`) |
+| `src/app/(drive)/` | Authenticated Drive workspace routes (`/f/[folderId]`, `/recent`, `/starred`, `/shared`, `/trash`) |
+| `src/app/s/[token]/` | Public scoped share-link viewer (view/download permissions, expiration & revocation) |
+| `src/components/ui/` | Accessible Tailwind v4 + Radix UI primitives (`new-york` + Sonner + `cmdk`) |
+| `src/components/drive/` | Drive workspace shell, sidebar, header, command palette, List/Grid browser, DnD, previewer, Markdown editor, share & item dialogs |
+| `src/styles/globals.css` | Tailwind CSS v4 entry (`@import "tailwindcss"`, `@theme inline` tokens, light/dark variables, `.prose-pilot` Markdown styles) |
+| `src/lib/` | Shared pure utilities & unit tests (`file-types.ts`, `format.ts`, `uploadthing.ts`, `utils.ts`, `utils/error-handling.ts`) |
 | `src/env.js` | Zod-validated environment schema (`@t3-oss/env-nextjs`) — keep synced with `.env.example` |
 
 ---

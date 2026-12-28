@@ -51,7 +51,6 @@
     "posthog-js": "^1.229.2",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "react-hot-toast": "^2.5.2",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
