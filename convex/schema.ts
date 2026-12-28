@@ -1,45 +1,84 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-/**
- * Convex schema for Pilot.
- *
- * Currently preserves numeric `id` fields via `counters` to keep `/f/[folderId]`
- * URLs backward-compatible during Phase 0; Phase 1 will migrate to native
- * Convex `Id<"folders">` / `Id<"files">` and expand metadata (trash, stars,
- * search indexes, share links, R2 keys).
- */
+export const fileCategoryValidator = v.union(
+  v.literal("file"),
+  v.literal("doc"),
+  v.literal("image"),
+  v.literal("video"),
+  v.literal("audio"),
+);
+
+export const shareResourceTypeValidator = v.union(
+  v.literal("file"),
+  v.literal("folder"),
+);
+
+export const sharePermissionValidator = v.union(
+  v.literal("view"),
+  v.literal("download"),
+);
+
 export default defineSchema({
-  counters: defineTable({
+  folders: defineTable({
+    ownerId: v.string(),
     name: v.string(),
-    value: v.number(),
-  }).index("by_name", ["name"]),
+    parentId: v.union(v.id("folders"), v.null()),
+    isStarred: v.boolean(),
+    isTrashed: v.boolean(),
+    trashedAt: v.union(v.number(), v.null()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_parent", ["ownerId", "parentId"])
+    .index("by_owner_trashed", ["ownerId", "isTrashed"])
+    .index("by_owner_starred", ["ownerId", "isStarred"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["ownerId", "isTrashed"],
+    }),
 
   files: defineTable({
-    id: v.number(),
-    ownerId: v.string(),
-    name: v.union(v.string(), v.null()),
-    type: v.union(v.string(), v.null()),
-    parentId: v.number(),
-    url: v.union(v.string(), v.null()),
-    fileKey: v.union(v.string(), v.null()),
-    size: v.union(v.string(), v.null()),
-    createdAt: v.number(),
-  })
-    .index("by_numeric_id", ["id"])
-    .index("by_parent", ["parentId"])
-    .index("by_owner", ["ownerId"])
-    .index("by_owner_parent", ["ownerId", "parentId"]),
-
-  folders: defineTable({
-    id: v.number(),
     ownerId: v.string(),
     name: v.string(),
-    parentId: v.union(v.number(), v.null()),
+    parentId: v.id("folders"),
+    storageKey: v.string(),
+    url: v.string(),
+    mimeType: v.string(),
+    category: fileCategoryValidator,
+    sizeBytes: v.number(),
+    content: v.optional(v.string()),
+    isStarred: v.boolean(),
+    isTrashed: v.boolean(),
+    trashedAt: v.union(v.number(), v.null()),
+    lastOpenedAt: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_parent", ["ownerId", "parentId"])
+    .index("by_owner_trashed", ["ownerId", "isTrashed"])
+    .index("by_owner_starred", ["ownerId", "isStarred"])
+    .index("by_owner_opened", ["ownerId", "lastOpenedAt"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["ownerId", "isTrashed"],
+    }),
+
+  shareLinks: defineTable({
+    token: v.string(),
+    ownerId: v.string(),
+    resourceType: shareResourceTypeValidator,
+    fileId: v.optional(v.id("files")),
+    folderId: v.optional(v.id("folders")),
+    permission: sharePermissionValidator,
+    expiresAt: v.union(v.number(), v.null()),
+    revokedAt: v.union(v.number(), v.null()),
     createdAt: v.number(),
   })
-    .index("by_numeric_id", ["id"])
-    .index("by_parent", ["parentId"])
+    .index("by_token", ["token"])
     .index("by_owner", ["ownerId"])
-    .index("by_owner_parent", ["ownerId", "parentId"]),
+    .index("by_file", ["fileId"])
+    .index("by_folder", ["folderId"]),
 });

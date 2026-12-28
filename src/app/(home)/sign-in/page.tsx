@@ -1,28 +1,25 @@
-import { Cloud } from "lucide-react";
-import { SignInButton } from "@clerk/nextjs";
+import { SignIn } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
 
-export default async function OnBoarding() {
+export default async function SignInPage() {
+  const { userId } = await auth();
+  if (userId) {
+    return redirect("/pilot");
+  }
+
   return (
-    <div className="flex h-[80vh] flex-col items-center justify-center bg-gradient-to-br from-gray-950 via-slate-900 to-gray-900 text-gray-100">
-      <div className="flex flex-col items-center space-y-6">
-        <div className="flex items-center gap-2">
-          <Cloud className="h-20 w-20 text-blue-400" />
-          <span className="bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-5xl font-bold text-transparent">
-            Pilot
-          </span>
+    <div className="flex min-h-[calc(100dvh-7.5rem)] items-center justify-center px-4 py-12">
+      <div className="flex flex-col items-center gap-6">
+        <div className="text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Sign in to Pilot
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Access your personal drive, notes, and shared links.
+          </p>
         </div>
-        <h2 className="text-sm text-gray-500">
-          {"Store, share, and collaborate on files and folders."}
-        </h2>
-        <h2 className="mb-8 text-lg text-gray-500">
-          {"Sign in to get started."}
-        </h2>
-        <div className="flex items-center rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-4 text-lg font-medium text-white transition-all duration-300 hover:from-blue-500 hover:to-indigo-500 hover:shadow-[0_0_25px_rgba(79,70,229,0.5)]">
-          <SignInButton
-            forceRedirectUrl={"/pilot"}
-            signUpForceRedirectUrl={"/pilot"}
-          />
-        </div>
+        <SignIn routing="hash" forceRedirectUrl="/pilot" />
       </div>
     </div>
   );

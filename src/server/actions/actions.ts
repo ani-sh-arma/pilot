@@ -20,6 +20,6 @@ export async function createHomeVault() {
     return redirect("/sign-in");
   }
 
-  const rootFolder = await Mutations.onBoardUser();
-  return redirect(`/f/${rootFolder}`);
+  const rootFolderId = await Mutations.ensureHomeVault();
+  return redirect(`/f/${rootFolderId}`);
 }

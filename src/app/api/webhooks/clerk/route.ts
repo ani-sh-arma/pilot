@@ -2,11 +2,9 @@ import type { WebhookEvent } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { Webhook } from "svix";
-import { UTApi } from "uploadthing/server";
 import { env } from "~/env";
 import { Mutations, Queries } from "~/server/db/queries";
-
-const utApi = new UTApi();
+import { deleteStorageObjects } from "~/server/storage";
 
 export async function POST(req: Request) {
   const headerPayload = await headers();
@@ -61,14 +59,9 @@ export async function POST(req: Request) {
       }
 
       const ownersFiles = await Queries.getFilesByOwnerForWebhook(userId);
-      const keys = ownersFiles
-        .map((file) => file.fileKey)
-        .filter((key): key is string => Boolean(key));
+      const keys = ownersFiles.map((file) => file.storageKey).filter(Boolean);
 
-      if (keys.length > 0) {
-        await utApi.deleteFiles(keys);
-      }
-
+      await deleteStorageObjects(keys);
       await Mutations.deleteFilesByOwnerForWebhook(userId);
       await Mutations.deleteFoldersByOwnerForWebhook(userId);
 

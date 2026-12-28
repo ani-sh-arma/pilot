@@ -1,35 +1,43 @@
 import { auth } from "@clerk/nextjs/server";
+import { Cloud, FolderPlus } from "lucide-react";
 import { redirect } from "next/navigation";
-import { Queries } from "~/server/db/queries";
-import { Cloud } from "lucide-react";
-import { createHomeVault } from "~/server/actions/actions";
 
-export default async function OnBoarding() {
+import { Button } from "~/components/ui/button";
+import { createHomeVault } from "~/server/actions/actions";
+import { Queries } from "~/server/db/queries";
+
+export default async function OnboardingPage() {
   const user = await auth();
   if (!user.userId) {
     return redirect("/sign-in");
   }
-  const root = await Queries.getRootFolderForUser();
+
+  const root = await Queries.getRootFolder();
 
   if (!root) {
     return (
-      <div className="flex h-[80vh] flex-col items-center justify-center bg-gradient-to-br from-gray-950 via-slate-900 to-gray-900 text-gray-100">
-        <div className="flex flex-col items-center space-y-6">
-          <div className="flex items-center gap-2">
-            <Cloud className="h-10 w-10 text-blue-400" />
-            <span className="bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-3xl font-bold text-transparent">
-              Pilot
-            </span>
-          </div>
-          <form action={createHomeVault}>
-            <button className="flex items-center rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-4 text-lg font-medium text-white transition-all duration-300 hover:from-blue-500 hover:to-indigo-500 hover:shadow-[0_0_25px_rgba(79,70,229,0.5)]">
+      <div className="flex min-h-[calc(100dvh-7.5rem)] flex-col items-center justify-center px-4 py-12">
+        <div className="flex w-full max-w-md flex-col items-center rounded-xl border border-border bg-card p-8 text-center shadow-sm">
+          <span className="flex size-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Cloud className="size-5" />
+          </span>
+          <h1 className="mt-5 text-xl font-semibold tracking-tight text-foreground">
+            Create your Home Vault
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Set up your personal root folder along with Documents and Pictures
+            so you can start uploading files and writing notes.
+          </p>
+          <form action={createHomeVault} className="mt-6 w-full">
+            <Button type="submit" size="lg" className="w-full">
+              <FolderPlus className="size-4" />
               Create Home Vault
-            </button>
+            </Button>
           </form>
         </div>
       </div>
     );
   }
 
-  return redirect(`/f/${root.id}`);
+  return redirect(`/f/${root._id}`);
 }

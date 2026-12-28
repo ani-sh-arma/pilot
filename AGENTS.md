@@ -1,6 +1,6 @@
 # Pilot — Agent Operating Manual
 
-Pilot is an agent-maintained cloud drive application built with **Next.js 16 (App Router)**, **React 19**, **Clerk v7**, **Convex**, **Tailwind CSS v4**, and **Cloudflare R2** (migrating from UploadThing in Phase 1).
+Pilot is an agent-maintained cloud drive application built with **Next.js 16 (App Router)**, **React 19**, **Clerk v7**, **Convex**, **Tailwind CSS v4**, and **UploadThing**.
 
 Read [docs/handoff.md](docs/handoff.md) for current branch/phase state and [docs/specs/pilot-overhaul.md](docs/specs/pilot-overhaul.md) for the active overhaul roadmap.
 
@@ -38,7 +38,7 @@ Run `pnpm format:write` to auto-format before committing. Only run `pnpm build` 
 | `convex/_generated/*` | Committed Convex codegen stubs (do not edit manually unless adding a new Convex module; `npx convex dev` regenerates them) |
 | `src/server/db/` | Server-side Convex HTTP client helpers & typed query/mutation facade (transitional until Phase 1 moves reads/writes to `ConvexProviderWithClerk`) |
 | `src/server/actions/` | Next.js Server Actions (auth-verified mutations & PDF conversion) |
-| `src/app/api/uploadthing/` | Temporary UploadThing router (to be replaced by Cloudflare R2 presigned uploads in Phase 1) |
+| `src/app/api/uploadthing/` | UploadThing file router (`pilotUploader`) |
 | `src/app/api/webhooks/clerk/` | Svix-verified Clerk webhook (`user.deleted` cleanup) |
 | `src/app/(home)/` | Marketing landing, onboarding (`/pilot`), and `/sign-in` |
 | `src/app/f/[folderId]/` | Drive workspace view |

@@ -5,7 +5,7 @@
 
 ## Confirmed Decisions
 
-1. **Storage:** Migrate from UploadThing to **Cloudflare R2** (S3-compatible, 10 GB free/mo, 0 egress, private buckets with short-lived presigned PUT/GET URLs, multipart resumable uploads).
+1. **Storage:** Stay on **UploadThing** (hardened with strict ownership checks, authoritative key deletion, folder-delete blob cleanup, and per-user storage quota tracking in Convex). Storage operations live behind a clean server abstraction so swapping to R2 later is isolated.
 2. **REST API:** `/api/v1/*` removed (not needed; Convex + Server Actions cover all app flows).
 3. **Styling:** Upgraded to **Tailwind CSS v4** (CSS-first `@theme inline` in `src/styles/globals.css`, `tw-animate-css`, shadcn/ui `new-york` config).
 4. **Repo Hygiene:** Agent-first workflow anchored by `AGENTS.md`, `SKIP_ENV_VALIDATION=1 pnpm check` (typecheck + convex typecheck + zero-warning ESLint + Prettier + Vitest), hardened GitHub Actions CI, and `docs/handoff.md`.
@@ -21,16 +21,15 @@
   - Upgraded to Tailwind CSS v4 (`tailwindcss@4`, `@tailwindcss/postcss@4`, `tw-animate-css`).
   - Added `AGENTS.md`, Vitest + initial unit tests, strict ESLint flat config, `.prettierignore`, security headers in `next.config.js`, and upgraded CI.
 
-- [ ] **Phase 1 — Native Convex Architecture & Cloudflare R2 Storage**
-  - **Prerequisite (manual user setup):** Cloudflare R2 bucket, CORS rule for app origins, R2 API Token (`Object Read & Write`), and env vars (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, optional `R2_PUBLIC_HOST`).
+- [ ] **Phase 1 — Native Convex Architecture & UploadThing Hardening**
   - Drop `counters` sequential IDs, `bigint` wrappers, and `src/server/db/schema.ts` shims; migrate routes/APIs to native opaque `Id<"folders">` / `Id<"files">`.
   - Expand `convex/schema.ts`:
     - `folders`: `ownerId`, `name`, `parentId`, `ancestorIds`, `isStarred`, `isTrashed`, `trashedAt`, `createdAt`, `updatedAt`, `searchIndex("search_name")`.
-    - `files`: `ownerId`, `name`, `parentId`, `storageKey`, `mimeType`, `category`, `sizeBytes`, `thumbnailKey`, `isStarred`, `isTrashed`, `trashedAt`, `lastOpenedAt`, `createdAt`, `updatedAt`, `searchIndex("search_name")`.
-    - New tables: `shareLinks` (256-bit token, `resourceType`, `resourceId`, `permission: "view" | "download"`, `expiresAt`, optional `passwordHash`, `revokedAt`), `users` (quota, bytesUsed, prefs), `documents` (native markdown/text content).
-  - Add `ConvexProviderWithClerk` + `preloadQuery`/`usePreloadedQuery` + `useMutation` (optimistic UI, real-time cross-tab sync, eliminate `router.refresh()` loops).
-  - Implement Cloudflare R2 storage service (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`): presigned PUT uploads, short-lived presigned GET downloads/previews, server-verified quota checks, and scheduled Convex cron to purge 30-day Trash items + R2 blobs. Remove UploadThing once R2 is verified end-to-end.
-  - Add `convex-test` integration tests for auth, ownership, cycle detection, soft-delete/restore, and share token validation.
+    - `files`: `ownerId`, `name`, `parentId`, `storageKey`, `url`, `mimeType`, `category`, `sizeBytes`, `isStarred`, `isTrashed`, `trashedAt`, `lastOpenedAt`, `createdAt`, `updatedAt`, `searchIndex("search_name")`.
+    - New tables: `shareLinks` (random token, `resourceType`, `resourceId`, `ownerId`, `permission: "view" | "download"`, `expiresAt`, `revokedAt`, `createdAt`), `users` (quotaBytes, usedBytes, prefs), `documents` (native markdown/text files with editable content + version timestamp).
+  - Add `ConvexProviderWithClerk` + reactive `useQuery`/`useMutation` hooks (real-time cross-tab sync, instant optimistic updates, eliminate `router.refresh()` loops).
+  - Hardened UploadThing integration: server-verified quota checks, per-file/folder authoritative key cleanup, soft-delete Trash with restore + permanent delete + scheduled Convex cron purge.
+  - Add unit/integration tests for Convex auth, ownership, cycle detection, soft-delete/restore, and share token validation.
 
 - [ ] **Phase 2 — Design System & Modern Workspace Shell**
   - Install `next-themes`, `sonner`, and shadcn/ui Radix primitives in `src/components/ui/` (`Button`, `Dialog`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Command`, `Sheet`, `Input`, `Badge`, `Skeleton`).

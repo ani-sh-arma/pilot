@@ -1,48 +1,133 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
-import { UTApi } from "uploadthing/server";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { env } from "~/env";
 import { isAllowedStorageUrl } from "~/lib/file-types";
 import { getErrorMessage } from "~/lib/utils/error-handling";
 import { Mutations, Queries } from "~/server/db/queries";
+import type { Id } from "~/server/db/schema";
+import { deleteStorageObjects } from "~/server/storage";
 
-const utApi = new UTApi();
-
-export async function deleteFileAction(fileId: bigint) {
+export async function permanentlyDeleteFileAction(fileId: string) {
   try {
     const user = await auth();
     if (!user.userId) {
       throw new Error("Unauthorized");
     }
 
-    // Delete the owned record first and use its authoritative storage key.
-    const fileKey = await Mutations.deleteFile({
-      file: { fileId },
-    });
-
-    if (fileKey) {
-      await utApi.deleteFiles([fileKey]);
-    }
+    const { deletedStorageKeys } = await Mutations.permanentlyDeleteFile(
+      fileId as Id<"files">,
+    );
+    await deleteStorageObjects(deletedStorageKeys);
   } catch (error) {
     throw new Error(getErrorMessage(error));
   }
 }
 
-export async function convertToPdfAction(fileId: bigint) {
-  const user = await auth();
-  if (!user.userId) throw new Error("Unauthorized");
+export async function bulkPermanentlyDeleteAction(
+  fileIds: string[],
+  folderIds: string[],
+) {
+  try {
+    const user = await auth();
+    if (!user.userId) {
+      throw new Error("Unauthorized");
+    }
 
-  // Always resolve the file URL from the database for the authenticated owner
+    const { deletedStorageKeys } = await Mutations.bulkPermanentlyDelete({
+      fileIds: fileIds as Id<"files">[],
+      folderIds: folderIds as Id<"folders">[],
+    });
+    await deleteStorageObjects(deletedStorageKeys);
+  } catch (error) {
+    throw new Error(getErrorMessage(error));
+  }
+}
+
+export async function emptyTrashAction() {
+  try {
+    const user = await auth();
+    if (!user.userId) {
+      throw new Error("Unauthorized");
+    }
+
+    const { deletedStorageKeys } = await Mutations.emptyTrash();
+    await deleteStorageObjects(deletedStorageKeys);
+  } catch (error) {
+    throw new Error(getErrorMessage(error));
+  }
+}
+
+async function renderTextPdf(text: string): Promise<string> {
+  const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontSize = 11;
+  const lineHeight = 15;
+  const margin = 40;
+
+  let currentPage = pdfDoc.addPage();
+  const { width: pageWidth, height: pageHeight } = currentPage.getSize();
+  const maxWidth = pageWidth - margin * 2;
+  let y = pageHeight - margin;
+
+  const normalized = text.replace(/\r\n/g, "\n");
+  for (const rawLine of normalized.split("\n")) {
+    const words = rawLine.split(" ");
+    let line = "";
+
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      const candidateWidth = font.widthOfTextAtSize(candidate, fontSize);
+      if (candidateWidth > maxWidth && line) {
+        if (y < margin) {
+          currentPage = pdfDoc.addPage();
+          y = currentPage.getHeight() - margin;
+        }
+        currentPage.drawText(line, { x: margin, y, size: fontSize, font });
+        y -= lineHeight;
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+
+    if (y < margin) {
+      currentPage = pdfDoc.addPage();
+      y = currentPage.getHeight() - margin;
+    }
+    currentPage.drawText(line, { x: margin, y, size: fontSize, font });
+    y -= lineHeight;
+  }
+
+  const pdfBytes = await pdfDoc.save();
+  return Buffer.from(pdfBytes).toString("base64");
+}
+
+export async function convertToPdfAction(fileId: string) {
+  const user = await auth();
+  if (!user.userId) {
+    throw new Error("Unauthorized");
+  }
+
+  // Always resolve the file record from Convex for the authenticated owner
   // instead of trusting a client-supplied URL (prevents SSRF).
-  const file = await Queries.getFileById(fileId);
-  if (!file?.url) {
+  const file = await Queries.getFile(fileId as Id<"files">);
+  if (!file) {
     throw new Error("File not found");
   }
 
-  const ext = file.name?.split(".").pop()?.toLowerCase() ?? "";
-  if (ext === "pdf") {
+  // Native inline markdown/text documents do not have an external storage URL.
+  if (file.content !== undefined) {
+    return await renderTextPdf(file.content);
+  }
+
+  if (!file.url) {
+    throw new Error("File not found");
+  }
+
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "pdf" || file.mimeType === "application/pdf") {
     return file.url;
   }
 
@@ -56,14 +141,15 @@ export async function convertToPdfAction(fileId: bigint) {
   }
 
   const data = await response.arrayBuffer();
-  const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage();
-  const { width: pageWidth, height: pageHeight } = page.getSize();
-  const margin = 40;
 
-  if (file.type === "image") {
+  if (file.category === "image") {
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage();
+    const { width: pageWidth, height: pageHeight } = page.getSize();
+    const margin = 40;
+
     const contentType = (
-      response.headers.get("content-type") ?? ""
+      response.headers.get("content-type") ?? file.mimeType
     ).toLowerCase();
     let image;
 
@@ -91,50 +177,15 @@ export async function convertToPdfAction(fileId: bigint) {
       width: drawWidth,
       height: drawHeight,
     });
-  } else if (file.type === "doc" || file.type === "text") {
-    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const fontSize = 11;
-    const lineHeight = 15;
-    const maxWidth = pageWidth - margin * 2;
-    const text = new TextDecoder().decode(data).replace(/\r\n/g, "\n");
 
-    let currentPage = page;
-    let y = pageHeight - margin;
-
-    for (const rawLine of text.split("\n")) {
-      // Basic word wrapping so long lines don't clip off the page.
-      const words = rawLine.split(" ");
-      let line = "";
-
-      for (const word of words) {
-        const candidate = line ? `${line} ${word}` : word;
-        const candidateWidth = font.widthOfTextAtSize(candidate, fontSize);
-        if (candidateWidth > maxWidth && line) {
-          if (y < margin) {
-            currentPage = pdfDoc.addPage();
-            y = currentPage.getHeight() - margin;
-          }
-          currentPage.drawText(line, { x: margin, y, size: fontSize, font });
-          y -= lineHeight;
-          line = word;
-        } else {
-          line = candidate;
-        }
-      }
-
-      if (y < margin) {
-        currentPage = pdfDoc.addPage();
-        y = currentPage.getHeight() - margin;
-      }
-      currentPage.drawText(line, { x: margin, y, size: fontSize, font });
-      y -= lineHeight;
-    }
-  } else {
-    throw new Error(
-      "PDF conversion is only supported for images and text files",
-    );
+    const pdfBytes = await pdfDoc.save();
+    return Buffer.from(pdfBytes).toString("base64");
   }
 
-  const pdfBytes = await pdfDoc.save();
-  return Buffer.from(pdfBytes).toString("base64");
+  if (file.category === "doc" || file.mimeType.startsWith("text/")) {
+    const text = new TextDecoder().decode(data);
+    return await renderTextPdf(text);
+  }
+
+  throw new Error("PDF conversion is only supported for images and text files");
 }

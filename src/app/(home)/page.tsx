@@ -1,155 +1,216 @@
-"use client";
+import {
+  Clock,
+  FileCode2,
+  FileText,
+  Folder,
+  Image as ImageIcon,
+  Link2,
+  Search,
+  Star,
+  Trash2,
+} from "lucide-react";
+import Link from "next/link";
+import { auth } from "@clerk/nextjs/server";
 
-import { ArrowRight, Cloud, Lock, Share2, Zap } from "lucide-react";
+import { Button } from "~/components/ui/button";
 import { getStartedAction } from "~/server/actions/actions";
 
-export default function Home() {
+const SAMPLE_ROWS = [
+  {
+    name: "Design System",
+    kind: "folder" as const,
+    meta: "14 items",
+    updated: "2h ago",
+    starred: true,
+  },
+  {
+    name: "Q4 Architecture Notes.md",
+    kind: "doc" as const,
+    meta: "18.4 KB",
+    updated: "12m ago",
+    starred: true,
+  },
+  {
+    name: "Brand Hero Export.png",
+    kind: "image" as const,
+    meta: "4.2 MB",
+    updated: "Yesterday",
+    starred: false,
+  },
+  {
+    name: "Release Checklist.md",
+    kind: "code" as const,
+    meta: "6.1 KB",
+    updated: "Dec 24",
+    starred: false,
+  },
+];
+
+export default async function HomePage() {
+  const { userId } = await auth();
+
   return (
-    <main>
-      {/* Hero Section */}
-      <section className="container mx-auto flex flex-col items-center px-4 py-20 text-center md:py-32">
-        <div className="relative">
-          <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-blue-600/20 to-indigo-600/20 opacity-70 blur-3xl"></div>
-          <h1 className="relative mb-6 text-4xl leading-tight font-bold md:text-6xl">
-            Your files,{" "}
-            <span className="bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent">
-              everywhere
-            </span>
-          </h1>
-        </div>
-        <p className="mb-10 max-w-2xl text-xl text-gray-400">
-          Store, share, and collaborate on files and folders from any mobile
-          device, tablet, or computer
+    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+      {/* Editorial Hero */}
+      <section className="max-w-3xl">
+        <h1 className="text-4xl font-semibold tracking-tight text-balance text-foreground sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
+          A quiet, fast workspace for your files and notes.
+        </h1>
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+          Store, preview, edit Markdown, and share files with expiring links.
+          Real-time sync across tabs with zero reload lag.
         </p>
-        <div className="group relative">
-          <div className="absolute -inset-0.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 opacity-60 blur transition duration-1000 group-hover:opacity-100"></div>
-          <form action={getStartedAction}>
-            <button className="relative flex items-center rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-4 text-lg font-medium text-white transition-all duration-300 group-hover:shadow-[0_0_25px_rgba(79,70,229,0.8)] hover:from-blue-500 hover:to-indigo-500 hover:shadow-[0_0_25px_rgba(79,70,229,0.5)]">
-              Get Started
-              <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
-            </button>
-          </form>
+
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          {userId ? (
+            <Button asChild size="lg">
+              <Link href="/pilot">Open your drive</Link>
+            </Button>
+          ) : (
+            <form action={getStartedAction}>
+              <Button type="submit" size="lg">
+                Start using Pilot
+              </Button>
+            </form>
+          )}
+          <Button asChild variant="outline" size="lg">
+            <Link href="/sign-in">Sign in</Link>
+          </Button>
+        </div>
+      </section>
+
+      {/* Authentic Workspace Preview */}
+      <section
+        aria-label="Pilot workspace preview"
+        className="mt-14 overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+      >
+        <div className="flex items-center justify-between border-b border-border bg-sidebar/70 px-4 py-2.5">
+          <div className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full bg-border" />
+            <span className="size-2.5 rounded-full bg-border" />
+            <span className="size-2.5 rounded-full bg-border" />
+            <span className="ml-3 text-xs font-medium text-muted-foreground">
+              Home / Product
+            </span>
+          </div>
+          <div className="hidden items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground sm:flex">
+            <Search className="size-3.5" />
+            <span>Search files and notes</span>
+            <kbd className="ml-4 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+              ⌘K
+            </kbd>
+          </div>
         </div>
 
-        {/* Floating Elements Animation */}
-        {/* Floating Elements Animation */}
-        <div className="relative mt-20 h-64 w-full max-w-4xl md:h-80">
-          <div className="absolute h-full w-full overflow-hidden">
-            {Array.from({ length: 5 }).map((_, i) => (
+        <div className="grid grid-cols-1 md:grid-cols-[210px_1fr]">
+          {/* Sidebar Rail */}
+          <aside className="hidden border-r border-border bg-sidebar p-3 md:flex md:flex-col md:justify-between">
+            <div className="space-y-0.5 text-xs">
+              <div className="flex items-center gap-2 rounded-md bg-sidebar-accent px-2.5 py-1.5 font-medium text-sidebar-accent-foreground">
+                <Folder className="size-3.5" />
+                My Drive
+              </div>
+              <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground">
+                <Clock className="size-3.5" />
+                Recent
+              </div>
+              <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground">
+                <Star className="size-3.5" />
+                Starred
+              </div>
+              <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground">
+                <Link2 className="size-3.5" />
+                Shared
+              </div>
+              <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground">
+                <Trash2 className="size-3.5" />
+                Trash
+              </div>
+            </div>
+
+            <div className="mt-10 border-t border-border pt-3">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                <span>Storage</span>
+                <span>412 MB / 2 GB</span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full w-1/5 rounded-full bg-primary" />
+              </div>
+            </div>
+          </aside>
+
+          {/* File Table Preview */}
+          <div className="divide-y divide-border">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-4 py-2 text-xs font-medium text-muted-foreground">
+              <span>Name</span>
+              <span className="w-20 text-right">Size</span>
+              <span className="hidden w-20 text-right sm:block">Modified</span>
+            </div>
+            {SAMPLE_ROWS.map((row) => (
               <div
-                key={i}
-                className={`absolute h-24 w-28 rounded-lg border border-slate-700 bg-gradient-to-r from-slate-800 to-gray-800 p-4 opacity-80 shadow-lg sm:h-32 sm:w-40 ${i >= 3 ? "hidden sm:block" : ""}`}
-                style={{
-                  left: `${Math.min(5 + i * 15, 75)}%`,
-                  top: `${20 + (i % 3) * 15}%`,
-                  transform: `rotate(${(i % 2) * 3 - 1.5}deg)`,
-                  animation: `float ${3 + i * 0.5}s ease-in-out infinite alternate`,
-                  animationDelay: `${i * 0.2}s`,
-                }}
+                key={row.name}
+                className="grid grid-cols-[1fr_auto_auto] items-center gap-4 px-4 py-3 text-sm"
               >
-                <div className="mb-2 h-3 w-full rounded bg-slate-700"></div>
-                <div className="mb-2 h-3 w-3/4 rounded bg-slate-700"></div>
-                <div className="h-3 w-1/2 rounded bg-slate-700"></div>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {row.kind === "folder" && (
+                    <Folder className="size-4 shrink-0 text-primary" />
+                  )}
+                  {row.kind === "doc" && (
+                    <FileText className="size-4 shrink-0 text-muted-foreground" />
+                  )}
+                  {row.kind === "image" && (
+                    <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+                  )}
+                  {row.kind === "code" && (
+                    <FileCode2 className="size-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="truncate font-medium">{row.name}</span>
+                  {row.starred && (
+                    <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />
+                  )}
+                </div>
+                <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">
+                  {row.meta}
+                </span>
+                <span className="hidden w-20 text-right text-xs text-muted-foreground tabular-nums sm:block">
+                  {row.updated}
+                </span>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section id="features" className="container mx-auto px-4 py-20">
-        <h2 className="mb-16 text-center text-3xl font-bold md:text-4xl">
-          <span className="bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent">
-            Powerful features
-          </span>{" "}
-          for your workflow
-        </h2>
-
-        <div className="grid gap-8 md:grid-cols-3">
-          <div className="group rounded-xl border border-slate-700 bg-slate-800/50 p-8 backdrop-blur-sm transition-all duration-300 hover:border-blue-500/50 hover:shadow-[0_0_30px_rgba(59,130,246,0.2)]">
-            <div className="mb-4 w-fit rounded-lg bg-blue-500/20 p-3 transition-colors group-hover:bg-blue-500/30">
-              <Cloud className="h-6 w-6 text-blue-400" />
-            </div>
-            <h3 className="mb-3 text-xl font-semibold">Cloud Storage</h3>
-            <p className="text-gray-400">
-              Access your files from anywhere, anytime. Never worry about local
-              storage again.
-            </p>
-          </div>
-
-          <div className="group rounded-xl border border-slate-700 bg-slate-800/50 p-8 backdrop-blur-sm transition-all duration-300 hover:border-blue-500/50 hover:shadow-[0_0_30px_rgba(59,130,246,0.2)]">
-            <div className="mb-4 w-fit rounded-lg bg-blue-500/20 p-3 transition-colors group-hover:bg-blue-500/30">
-              <Share2 className="h-6 w-6 text-blue-400" />
-            </div>
-            <h3 className="mb-3 text-xl font-semibold">Easy Sharing</h3>
-            <p className="text-gray-400">
-              {`Share files and folders with anyone, even if they don't have a
-                Pilot account.`}
-            </p>
-          </div>
-
-          <div className="group rounded-xl border border-slate-700 bg-slate-800/50 p-8 backdrop-blur-sm transition-all duration-300 hover:border-blue-500/50 hover:shadow-[0_0_30px_rgba(59,130,246,0.2)]">
-            <div className="mb-4 w-fit rounded-lg bg-blue-500/20 p-3 transition-colors group-hover:bg-blue-500/30">
-              <Lock className="h-6 w-6 text-blue-400" />
-            </div>
-            <h3 className="mb-3 text-xl font-semibold">Advanced Security</h3>
-            <p className="text-gray-400">
-              Your files are encrypted and protected with industry-leading
-              security measures.
-            </p>
-          </div>
+      {/* Capability Strip */}
+      <section className="mt-16 grid gap-8 border-t border-border pt-12 sm:grid-cols-3">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Real-time by default
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Uploads, renames, folder moves, and trash recovery sync across tabs
+            instantly over Convex without page reloads.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Preview and write in place
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Inspect images, PDFs, audio, and video without leaving your folder,
+            or create live-preview Markdown documents directly inside Pilot.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Scoped sharing and recovery
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Generate view or download links with optional expiration, revoke
+            access in one click, and restore items safely from Trash.
+          </p>
         </div>
       </section>
-
-      {/* CTA Section */}
-      <section className="container mx-auto px-4 py-20">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-800 to-gray-900 p-10 md:p-16">
-          <div className="absolute top-0 right-0 left-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
-          <div className="absolute -top-24 -right-24 h-48 w-48 rounded-full bg-blue-500 opacity-20 blur-3xl"></div>
-          <div className="absolute -bottom-24 -left-24 h-48 w-48 rounded-full bg-indigo-500 opacity-20 blur-3xl"></div>
-
-          <div className="relative z-10 flex flex-col items-center justify-between gap-8 md:flex-row">
-            <div>
-              <h2 className="mb-4 text-2xl font-bold md:text-3xl">
-                Ready to take control of your files?
-              </h2>
-              <p className="max-w-xl text-gray-400">
-                Join thousands of users who trust Pilot for their storage needs.
-              </p>
-            </div>
-            <form action={getStartedAction}>
-              <button className="flex items-center rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-4 text-lg font-medium text-white transition-all duration-300 hover:from-blue-500 hover:to-indigo-500 hover:shadow-[0_0_25px_rgba(79,70,229,0.5)]">
-                Start for Free
-                <Zap className="ml-2 h-5 w-5" />
-              </button>
-            </form>
-          </div>
-        </div>
-      </section>
-      <footer className="container mx-auto border-t border-slate-800 px-4 py-10">
-        <div className="flex flex-col items-center justify-between md:flex-row">
-          <div className="mb-4 flex items-center gap-2 md:mb-0">
-            <Cloud className="h-6 w-6 text-blue-400" />
-            <span className="bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-xl font-bold text-transparent">
-              Pilot
-            </span>
-          </div>
-          <div className="text-sm text-gray-500">
-            © {new Date().getFullYear()} Pilot. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
-      <style jsx global>{`
-        @keyframes float {
-          0% {
-            transform: translateY(0px) rotate(var(--rotation, 0deg));
-          }
-          100% {
-            transform: translateY(-10px) rotate(var(--rotation, 0deg));
-          }
-        }
-      `}</style>
-    </main>
+    </div>
   );
 }

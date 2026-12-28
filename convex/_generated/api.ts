@@ -17,10 +17,12 @@ import type {
 } from "convex/server";
 import type * as files from "../files.js";
 import type * as folders from "../folders.js";
+import type * as shares from "../shares.js";
 
 const fullApi: ApiFromModules<{
   files: typeof files;
   folders: typeof folders;
+  shares: typeof shares;
 }> = anyApi as any;
 
 /**

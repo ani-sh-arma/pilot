@@ -1,236 +1,232 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
-import { assertServerSecret, nextId, requireUserId } from "./util";
+import {
+  assertServerSecret,
+  assertValidDestinationFolder,
+  collectSubtreeFolderIds,
+  deleteShareLinksForFile,
+  deleteShareLinksForFolder,
+  getOwnedRootFolder,
+  normalizeName,
+  requireUserId,
+  sortByNameThenCreated,
+} from "./util";
 
-/** Walk up the tree and return `[root, ..., currentFolder]`. */
-export const getAllParentsForFolder = query({
-  args: { folderId: v.number() },
-  handler: async (ctx, { folderId }): Promise<Doc<"folders">[]> => {
+export const getRootFolder = query({
+  args: {},
+  handler: async (ctx): Promise<Doc<"folders"> | null> => {
     const ownerId = await requireUserId(ctx);
-    const parents: Doc<"folders">[] = [];
-    const visited = new Set<number>();
-    let currentId: number | null = folderId;
-
-    while (currentId !== null) {
-      if (visited.has(currentId)) {
-        throw new Error("Folder hierarchy cycle detected");
-      }
-      visited.add(currentId);
-
-      const id: number = currentId;
-      const folder: Doc<"folders"> | null = await ctx.db
-        .query("folders")
-        .withIndex("by_numeric_id", (q) => q.eq("id", id))
-        .unique();
-
-      if (folder === null || folder.ownerId !== ownerId) {
-        throw new Error("Invalid folder id");
-      }
-
-      parents.unshift(folder);
-      currentId = folder.parentId;
-    }
-
-    return parents;
+    return await getOwnedRootFolder(ctx, ownerId);
   },
 });
 
-export const getFolders = query({
-  args: { folderId: v.number() },
-  handler: async (ctx, { folderId }) => {
+/** Idempotently creates the default Home/Documents/Pictures vault for a user. */
+export const ensureHomeVault = mutation({
+  args: {},
+  handler: async (ctx): Promise<Id<"folders">> => {
     const ownerId = await requireUserId(ctx);
-    const folders = await ctx.db
+    const existingRoot = await getOwnedRootFolder(ctx, ownerId);
+    if (existingRoot !== null) {
+      return existingRoot._id;
+    }
+
+    const now = Date.now();
+    const rootId = await ctx.db.insert("folders", {
+      ownerId,
+      name: "Home",
+      parentId: null,
+      isStarred: false,
+      isTrashed: false,
+      trashedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.insert("folders", {
+      ownerId,
+      name: "Documents",
+      parentId: rootId,
+      isStarred: false,
+      isTrashed: false,
+      trashedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.insert("folders", {
+      ownerId,
+      name: "Pictures",
+      parentId: rootId,
+      isStarred: false,
+      isTrashed: false,
+      trashedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return rootId;
+  },
+});
+
+export const getFolder = query({
+  args: { folderId: v.id("folders") },
+  handler: async (ctx, { folderId }): Promise<Doc<"folders"> | null> => {
+    const ownerId = await requireUserId(ctx);
+    const folder = await ctx.db.get(folderId);
+    if (folder === null || folder.ownerId !== ownerId) {
+      return null;
+    }
+    return folder;
+  },
+});
+
+export const getFolderContents = query({
+  args: { folderId: v.id("folders") },
+  handler: async (
+    ctx,
+    { folderId },
+  ): Promise<{
+    folder: Doc<"folders">;
+    parents: Doc<"folders">[];
+    folders: Doc<"folders">[];
+    files: Doc<"files">[];
+  } | null> => {
+    const ownerId = await requireUserId(ctx);
+    const folder = await ctx.db.get(folderId);
+    if (folder === null || folder.ownerId !== ownerId || folder.isTrashed) {
+      return null;
+    }
+
+    const parents: Doc<"folders">[] = [];
+    const visited = new Set<Id<"folders">>();
+    let cursor: Id<"folders"> | null = folder._id;
+
+    while (cursor !== null) {
+      if (visited.has(cursor)) {
+        throw new Error("Folder hierarchy cycle detected");
+      }
+      visited.add(cursor);
+
+      const ancestor: Doc<"folders"> | null = await ctx.db.get(cursor);
+      if (
+        ancestor === null ||
+        ancestor.ownerId !== ownerId ||
+        ancestor.isTrashed
+      ) {
+        return null;
+      }
+
+      parents.unshift(ancestor);
+      cursor = ancestor.parentId;
+    }
+
+    const childFolders = await ctx.db
       .query("folders")
       .withIndex("by_owner_parent", (q) =>
         q.eq("ownerId", ownerId).eq("parentId", folderId),
       )
       .collect();
 
-    return folders.sort((a, b) => a.createdAt - b.createdAt);
-  },
-});
-
-/** Returns an array to mirror the previous `select()` return shape. */
-export const getFolderById = query({
-  args: { folderId: v.number() },
-  handler: async (ctx, { folderId }) => {
-    const ownerId = await requireUserId(ctx);
-    const folder = await ctx.db
-      .query("folders")
-      .withIndex("by_numeric_id", (q) => q.eq("id", folderId))
-      .unique();
-
-    if (folder === null || folder.ownerId !== ownerId) {
-      return [];
-    }
-
-    return [folder];
-  },
-});
-
-export const getRootFolderForUser = query({
-  args: {},
-  handler: async (ctx) => {
-    const ownerId = await requireUserId(ctx);
-    const roots = await ctx.db
-      .query("folders")
+    const childFiles = await ctx.db
+      .query("files")
       .withIndex("by_owner_parent", (q) =>
-        q.eq("ownerId", ownerId).eq("parentId", null),
+        q.eq("ownerId", ownerId).eq("parentId", folderId),
       )
       .collect();
 
-    return roots[0] ?? null;
+    return {
+      folder,
+      parents,
+      folders: sortByNameThenCreated(childFolders.filter((f) => !f.isTrashed)),
+      files: sortByNameThenCreated(childFiles.filter((f) => !f.isTrashed)),
+    };
+  },
+});
+
+export const getChildFolders = query({
+  args: { parentId: v.id("folders") },
+  handler: async (ctx, { parentId }): Promise<Doc<"folders">[]> => {
+    const ownerId = await requireUserId(ctx);
+    const parent = await ctx.db.get(parentId);
+    if (parent === null || parent.ownerId !== ownerId || parent.isTrashed) {
+      return [];
+    }
+
+    const children = await ctx.db
+      .query("folders")
+      .withIndex("by_owner_parent", (q) =>
+        q.eq("ownerId", ownerId).eq("parentId", parentId),
+      )
+      .collect();
+
+    return sortByNameThenCreated(children.filter((f) => !f.isTrashed));
   },
 });
 
 export const createFolder = mutation({
   args: {
     name: v.string(),
-    parentId: v.union(v.number(), v.null()),
+    parentId: v.id("folders"),
   },
-  handler: async (ctx, { name, parentId }) => {
+  handler: async (ctx, { name, parentId }): Promise<Id<"folders">> => {
     const ownerId = await requireUserId(ctx);
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      throw new Error("Folder name cannot be empty");
+    const trimmedName = normalizeName(name, "Folder");
+
+    const parent = await ctx.db.get(parentId);
+    if (parent === null || parent.ownerId !== ownerId || parent.isTrashed) {
+      throw new Error("Invalid parent folder");
     }
 
-    if (parentId !== null) {
-      const parent = await ctx.db
-        .query("folders")
-        .withIndex("by_numeric_id", (q) => q.eq("id", parentId))
-        .unique();
-
-      if (parent === null || parent.ownerId !== ownerId) {
-        throw new Error("Invalid parent folder");
-      }
-    }
-
-    const id = await nextId(ctx, "folders");
-    await ctx.db.insert("folders", {
-      id,
-      name: trimmedName,
+    const now = Date.now();
+    return await ctx.db.insert("folders", {
       ownerId,
+      name: trimmedName,
       parentId,
-      createdAt: Date.now(),
+      isStarred: false,
+      isTrashed: false,
+      trashedAt: null,
+      createdAt: now,
+      updatedAt: now,
     });
   },
 });
 
 export const renameFolder = mutation({
-  args: { folderId: v.number(), name: v.string() },
-  handler: async (ctx, { folderId, name }) => {
-    const ownerId = await requireUserId(ctx);
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      throw new Error("Folder name cannot be empty");
-    }
-
-    const folder = await ctx.db
-      .query("folders")
-      .withIndex("by_numeric_id", (q) => q.eq("id", folderId))
-      .unique();
-
-    if (folder === null || folder.ownerId !== ownerId) {
-      throw new Error("Folder not found");
-    }
-
-    await ctx.db.patch(folder._id, { name: trimmedName });
-  },
-});
-
-/**
- * Deletes an owned non-root folder and its entire subtree, returning all
- * deleted `fileKey`s so the caller can purge underlying storage objects.
- */
-export const deleteFolder = mutation({
-  args: { folderId: v.number() },
-  handler: async (
-    ctx,
-    { folderId },
-  ): Promise<{ deletedFileKeys: string[] }> => {
-    const ownerId = await requireUserId(ctx);
-    const target = await ctx.db
-      .query("folders")
-      .withIndex("by_numeric_id", (q) => q.eq("id", folderId))
-      .unique();
-
-    if (target === null || target.ownerId !== ownerId) {
-      throw new Error("Folder not found");
-    }
-
-    if (target.parentId === null) {
-      throw new Error("Cannot delete root folder");
-    }
-
-    const ownedFolders = await ctx.db
-      .query("folders")
-      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-      .collect();
-
-    const childrenByParent = new Map<number, number[]>();
-    for (const folder of ownedFolders) {
-      if (folder.parentId === null) continue;
-      const siblings = childrenByParent.get(folder.parentId) ?? [];
-      siblings.push(folder.id);
-      childrenByParent.set(folder.parentId, siblings);
-    }
-
-    const toDelete = new Set<number>();
-    const pending: number[] = [folderId];
-    while (pending.length > 0) {
-      const current = pending.pop();
-      if (current === undefined || toDelete.has(current)) continue;
-      toDelete.add(current);
-      for (const child of childrenByParent.get(current) ?? []) {
-        pending.push(child);
-      }
-    }
-
-    const ownedFiles = await ctx.db
-      .query("files")
-      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-      .collect();
-
-    const deletedFileKeys: string[] = [];
-    for (const file of ownedFiles) {
-      if (toDelete.has(file.parentId)) {
-        if (file.fileKey) {
-          deletedFileKeys.push(file.fileKey);
-        }
-        await ctx.db.delete(file._id);
-      }
-    }
-
-    for (const folder of ownedFolders) {
-      if (toDelete.has(folder.id)) {
-        await ctx.db.delete(folder._id);
-      }
-    }
-
-    return { deletedFileKeys };
-  },
-});
-
-export const moveFolderTo = mutation({
   args: {
-    folderId: v.number(),
-    newParentId: v.number(),
+    folderId: v.id("folders"),
+    name: v.string(),
   },
-  handler: async (ctx, { folderId, newParentId }) => {
+  handler: async (ctx, { folderId, name }): Promise<void> => {
+    const ownerId = await requireUserId(ctx);
+    const trimmedName = normalizeName(name, "Folder");
+
+    const folder = await ctx.db.get(folderId);
+    if (folder === null || folder.ownerId !== ownerId || folder.isTrashed) {
+      throw new Error("Folder not found");
+    }
+
+    await ctx.db.patch(folder._id, {
+      name: trimmedName,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const moveFolder = mutation({
+  args: {
+    folderId: v.id("folders"),
+    newParentId: v.id("folders"),
+  },
+  handler: async (ctx, { folderId, newParentId }): Promise<void> => {
     const ownerId = await requireUserId(ctx);
 
     if (folderId === newParentId) {
       throw new Error("Cannot move a folder into itself");
     }
 
-    const folder = await ctx.db
-      .query("folders")
-      .withIndex("by_numeric_id", (q) => q.eq("id", folderId))
-      .unique();
-
-    if (folder === null || folder.ownerId !== ownerId) {
+    const folder = await ctx.db.get(folderId);
+    if (folder === null || folder.ownerId !== ownerId || folder.isTrashed) {
       throw new Error("Folder not found");
     }
 
@@ -238,82 +234,186 @@ export const moveFolderTo = mutation({
       throw new Error("Cannot move root folder");
     }
 
-    // Walk up from `newParentId` to verify ownership and prevent cycles.
-    const visited = new Set<number>();
-    let cursor: number | null = newParentId;
-    while (cursor !== null) {
-      if (cursor === folderId) {
-        throw new Error("Cannot move a folder into its own descendant");
-      }
-      if (visited.has(cursor)) {
-        throw new Error("Folder hierarchy cycle detected");
-      }
-      visited.add(cursor);
+    await assertValidDestinationFolder(ctx, ownerId, newParentId, folderId);
 
-      const id: number = cursor;
-      const ancestor: Doc<"folders"> | null = await ctx.db
-        .query("folders")
-        .withIndex("by_numeric_id", (q) => q.eq("id", id))
-        .unique();
-
-      if (ancestor === null || ancestor.ownerId !== ownerId) {
-        throw new Error("Invalid destination folder");
-      }
-
-      cursor = ancestor.parentId;
-    }
-
-    await ctx.db.patch(folder._id, { parentId: newParentId });
+    await ctx.db.patch(folder._id, {
+      parentId: newParentId,
+      updatedAt: Date.now(),
+    });
   },
 });
 
-/** Creates the default Home/Documents/Pictures tree for a new user. */
-export const onBoardUser = mutation({
-  args: {},
-  handler: async (ctx) => {
+export const toggleStarFolder = mutation({
+  args: { folderId: v.id("folders") },
+  handler: async (ctx, { folderId }): Promise<{ isStarred: boolean }> => {
     const ownerId = await requireUserId(ctx);
-    const existingRoots = await ctx.db
-      .query("folders")
-      .withIndex("by_owner_parent", (q) =>
-        q.eq("ownerId", ownerId).eq("parentId", null),
-      )
+    const folder = await ctx.db.get(folderId);
+    if (folder === null || folder.ownerId !== ownerId || folder.isTrashed) {
+      throw new Error("Folder not found");
+    }
+
+    const isStarred = !folder.isStarred;
+    await ctx.db.patch(folder._id, { isStarred, updatedAt: Date.now() });
+    return { isStarred };
+  },
+});
+
+export const trashFolder = mutation({
+  args: { folderId: v.id("folders") },
+  handler: async (ctx, { folderId }): Promise<void> => {
+    const ownerId = await requireUserId(ctx);
+    const target = await ctx.db.get(folderId);
+    if (target === null || target.ownerId !== ownerId) {
+      throw new Error("Folder not found");
+    }
+    if (target.parentId === null) {
+      throw new Error("Cannot trash root folder");
+    }
+
+    const now = Date.now();
+    const { folderIds, ownedFolders } = await collectSubtreeFolderIds(
+      ctx,
+      ownerId,
+      folderId,
+    );
+
+    const ownedFiles = await ctx.db
+      .query("files")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
       .collect();
 
-    if (existingRoots[0]) return existingRoots[0].id;
+    for (const file of ownedFiles) {
+      if (folderIds.has(file.parentId)) {
+        await ctx.db.patch(file._id, {
+          isTrashed: true,
+          trashedAt: now,
+          updatedAt: now,
+        });
+      }
+    }
 
-    const rootId = await nextId(ctx, "folders");
-    await ctx.db.insert("folders", {
-      id: rootId,
-      name: "Home",
+    for (const folder of ownedFolders) {
+      if (folderIds.has(folder._id)) {
+        await ctx.db.patch(folder._id, {
+          isTrashed: true,
+          trashedAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+  },
+});
+
+export const restoreFolder = mutation({
+  args: { folderId: v.id("folders") },
+  handler: async (ctx, { folderId }): Promise<void> => {
+    const ownerId = await requireUserId(ctx);
+    const target = await ctx.db.get(folderId);
+    if (target === null || target.ownerId !== ownerId) {
+      throw new Error("Folder not found");
+    }
+    if (!target.isTrashed) {
+      return;
+    }
+
+    const now = Date.now();
+    let newParentId = target.parentId;
+    if (newParentId !== null) {
+      const parent = await ctx.db.get(newParentId);
+      if (parent === null || parent.ownerId !== ownerId || parent.isTrashed) {
+        const root = await getOwnedRootFolder(ctx, ownerId);
+        if (root !== null) {
+          newParentId = root._id;
+        }
+      }
+    }
+
+    const { folderIds, ownedFolders } = await collectSubtreeFolderIds(
+      ctx,
       ownerId,
-      parentId: null,
-      createdAt: Date.now(),
-    });
+      folderId,
+    );
 
-    await ctx.db.insert("folders", {
-      id: await nextId(ctx, "folders"),
-      name: "Documents",
+    const ownedFiles = await ctx.db
+      .query("files")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .collect();
+
+    for (const file of ownedFiles) {
+      if (folderIds.has(file.parentId)) {
+        await ctx.db.patch(file._id, {
+          isTrashed: false,
+          trashedAt: null,
+          updatedAt: now,
+        });
+      }
+    }
+
+    for (const folder of ownedFolders) {
+      if (folderIds.has(folder._id)) {
+        await ctx.db.patch(folder._id, {
+          ...(folder._id === target._id ? { parentId: newParentId } : {}),
+          isTrashed: false,
+          trashedAt: null,
+          updatedAt: now,
+        });
+      }
+    }
+  },
+});
+
+export const permanentlyDeleteFolder = mutation({
+  args: { folderId: v.id("folders") },
+  handler: async (
+    ctx,
+    { folderId },
+  ): Promise<{ deletedStorageKeys: string[] }> => {
+    const ownerId = await requireUserId(ctx);
+    const target = await ctx.db.get(folderId);
+    if (target === null || target.ownerId !== ownerId) {
+      throw new Error("Folder not found");
+    }
+    if (target.parentId === null) {
+      throw new Error("Cannot delete root folder");
+    }
+
+    const { folderIds, ownedFolders } = await collectSubtreeFolderIds(
+      ctx,
       ownerId,
-      parentId: rootId,
-      createdAt: Date.now(),
-    });
+      folderId,
+    );
 
-    await ctx.db.insert("folders", {
-      id: await nextId(ctx, "folders"),
-      name: "Pictures",
-      ownerId,
-      parentId: rootId,
-      createdAt: Date.now(),
-    });
+    const ownedFiles = await ctx.db
+      .query("files")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .collect();
 
-    return rootId;
+    const deletedStorageKeys: string[] = [];
+    for (const file of ownedFiles) {
+      if (folderIds.has(file.parentId)) {
+        if (file.storageKey) {
+          deletedStorageKeys.push(file.storageKey);
+        }
+        await deleteShareLinksForFile(ctx, file._id);
+        await ctx.db.delete(file._id);
+      }
+    }
+
+    for (const folder of ownedFolders) {
+      if (folderIds.has(folder._id)) {
+        await deleteShareLinksForFolder(ctx, folder._id);
+        await ctx.db.delete(folder._id);
+      }
+    }
+
+    return { deletedStorageKeys };
   },
 });
 
 /** Used by the Clerk `user.deleted` webhook. */
 export const deleteFoldersByOwnerForWebhook = mutation({
   args: { ownerId: v.string(), serverSecret: v.string() },
-  handler: async (ctx, { ownerId, serverSecret }) => {
+  handler: async (ctx, { ownerId, serverSecret }): Promise<void> => {
     assertServerSecret(serverSecret);
     const folders = await ctx.db
       .query("folders")
@@ -321,6 +421,7 @@ export const deleteFoldersByOwnerForWebhook = mutation({
       .collect();
 
     for (const folder of folders) {
+      await deleteShareLinksForFolder(ctx, folder._id);
       await ctx.db.delete(folder._id);
     }
   },
