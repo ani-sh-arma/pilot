@@ -1,31 +1,18 @@
 import nextVitals from "eslint-config-next/core-web-vitals";
-import drizzle from "eslint-plugin-drizzle";
+import nextTypescript from "eslint-config-next/typescript";
 
-export default [
-  ...nextVitals,
+const eslintConfig = [
   {
-    files: ["**/*.{ts,tsx,js,jsx}"],
-    languageOptions: {
-      parserOptions: {
-        project: true,
-      },
-    },
-    plugins: {
-      drizzle,
-    },
-    rules: {
-      "drizzle/enforce-delete-with-where": [
-        "error",
-        {
-          drizzleObjectName: ["db", "ctx.db"],
-        },
-      ],
-      "drizzle/enforce-update-with-where": [
-        "error",
-        {
-          drizzleObjectName: ["db", "ctx.db"],
-        },
-      ],
-    },
+    ignores: [
+      ".next/**",
+      "node_modules/**",
+      "convex/_generated/**",
+      "coverage/**",
+      "out/**",
+    ],
   },
+  ...nextVitals,
+  ...nextTypescript,
 ];
+
+export default eslintConfig;
